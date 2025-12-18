@@ -2,6 +2,10 @@
 
 A comprehensive PostgreSQL database schema parser and DDL generator with PostGIS support.
 
+## ⚠️ Important Notice
+
+**This code is AI-generated.** The author does not fully understand all implementation details. Use at your own risk and verify the behavior thoroughly before using in production environments.
+
 ## Features
 
 - 🔍 **Schema Analysis**: Parse PostgreSQL database schemas with detailed information

@@ -1417,30 +1417,42 @@ pub async fn get_foreign_key_constraints(
 ) -> Result<Vec<ForeignKeyConstraint>, sqlx::Error> {
     let query = r#"
         SELECT 
-            rc.constraint_name,
-            array_agg(kcu1.column_name ORDER BY kcu1.ordinal_position)::text as columns,
-            kcu2.table_name as referenced_table,
-            array_agg(kcu2.column_name ORDER BY kcu2.ordinal_position)::text as referenced_columns,
-            rc.delete_rule as on_delete,
-            rc.update_rule as on_update,
-            tc.is_deferrable::boolean as is_deferrable,
-            tc.initially_deferred::boolean as initially_deferred
-        FROM information_schema.referential_constraints rc
-        JOIN information_schema.key_column_usage kcu1
-            ON rc.constraint_name = kcu1.constraint_name
-            AND rc.constraint_schema = kcu1.constraint_schema
-        JOIN information_schema.key_column_usage kcu2
-            ON rc.unique_constraint_name = kcu2.constraint_name
-            AND rc.unique_constraint_schema = kcu2.constraint_schema
-            AND kcu1.ordinal_position = kcu2.ordinal_position
-        JOIN information_schema.table_constraints tc
-            ON rc.constraint_name = tc.constraint_name
-            AND rc.constraint_schema = tc.constraint_schema
-        WHERE kcu1.table_schema = $1
-            AND kcu1.table_name = $2
-        GROUP BY rc.constraint_name, kcu2.table_name, rc.delete_rule, rc.update_rule, 
-                 tc.is_deferrable, tc.initially_deferred
-        ORDER BY rc.constraint_name
+            con.conname as constraint_name,
+            array_agg(att.attname ORDER BY u.attposition)::text as columns,
+            ref_class.relname as referenced_table,
+            array_agg(ref_att.attname ORDER BY u.attposition)::text as referenced_columns,
+            CASE con.confdeltype
+                WHEN 'a' THEN NULL
+                WHEN 'r' THEN 'RESTRICT'
+                WHEN 'c' THEN 'CASCADE'
+                WHEN 'n' THEN 'SET NULL'
+                WHEN 'd' THEN 'SET DEFAULT'
+            END as on_delete,
+            CASE con.confupdtype
+                WHEN 'a' THEN NULL
+                WHEN 'r' THEN 'RESTRICT'
+                WHEN 'c' THEN 'CASCADE'
+                WHEN 'n' THEN 'SET NULL'
+                WHEN 'd' THEN 'SET DEFAULT'
+            END as on_update,
+            con.condeferrable as is_deferrable,
+            con.condeferred as initially_deferred
+        FROM pg_constraint con
+        JOIN pg_class class ON con.conrelid = class.oid
+        JOIN pg_namespace nsp ON class.relnamespace = nsp.oid
+        JOIN pg_class ref_class ON con.confrelid = ref_class.oid
+        CROSS JOIN LATERAL unnest(con.conkey) WITH ORDINALITY AS u(attnum, attposition)
+        JOIN pg_attribute att ON att.attrelid = class.oid AND att.attnum = u.attnum
+        CROSS JOIN LATERAL unnest(con.confkey) WITH ORDINALITY AS u_ref(ref_attnum, ref_attposition)
+        JOIN pg_attribute ref_att ON ref_att.attrelid = ref_class.oid 
+            AND ref_att.attnum = u_ref.ref_attnum 
+            AND u.attposition = u_ref.ref_attposition
+        WHERE nsp.nspname = $1
+            AND class.relname = $2
+            AND con.contype = 'f'
+        GROUP BY con.conname, ref_class.relname, con.confdeltype, con.confupdtype, 
+                 con.condeferrable, con.condeferred
+        ORDER BY con.conname
     "#;
 
     let rows = sqlx::query(query)
