@@ -1376,7 +1376,7 @@ async fn get_geometry_info(
         metadata_table, column_field
     );
 
-    if let Ok(row) = sqlx::query(&query)
+    if let Ok(row) = sqlx::query(sqlx::AssertSqlSafe(query))
         .bind(schema)
         .bind(table_name)
         .bind(column_name)

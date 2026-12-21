@@ -319,20 +319,20 @@ async fn run_roundtrip_test(pool: &PgPool) -> Result<(), Box<dyn std::error::Err
         let ddl = table
             .to_ddl()
             .replace(&table.table_schema, "roundtrip_test");
-        sqlx::query(&ddl).execute(pool).await?;
+        sqlx::query(sqlx::AssertSqlSafe(ddl)).execute(pool).await?;
 
         // Add comments
         let comment_ddls = table.to_comment_ddl();
         for comment_ddl in comment_ddls {
             let comment_ddl = comment_ddl.replace(&table.table_schema, "roundtrip_test");
-            sqlx::query(&comment_ddl).execute(pool).await?;
+            sqlx::query(sqlx::AssertSqlSafe(comment_ddl)).execute(pool).await?;
         }
 
         // Create indexes
         let index_ddls = table.to_index_ddl();
         for index_ddl in index_ddls {
             let index_ddl = index_ddl.replace(&table.table_schema, "roundtrip_test");
-            sqlx::query(&index_ddl).execute(pool).await?;
+            sqlx::query(sqlx::AssertSqlSafe(index_ddl)).execute(pool).await?;
         }
     }
 
